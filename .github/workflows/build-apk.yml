@@ -4,7 +4,8 @@ name: Build إدارة الحربي APK
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches:
+      - main
 
 permissions:
   contents: read
@@ -17,6 +18,41 @@ jobs:
     steps:
       - name: Checkout project
         uses: actions/checkout@v4
+
+      - name: Extract uploaded project archive
+        run: |
+          archive=$(find . -maxdepth 1 -type f -iname '*.zip' | head -n 1)
+
+          if [ -z "$archive" ]; then
+            echo "ERROR: ZIP archive not found in repository root"
+            exit 1
+          fi
+
+          mkdir -p extracted
+          unzip -o "$archive" -d extracted
+
+          if [ -f extracted/package.json ]; then
+            cp -a extracted/. .
+          else
+            project_dir=$(find extracted -type f -name package.json -printf '%h\n' | head -n 1)
+
+            if [ -z "$project_dir" ]; then
+              echo "ERROR: package.json not found inside ZIP"
+              find extracted -maxdepth 3 -type f
+              exit 1
+            fi
+
+            cp -a "$project_dir"/. .
+          fi
+
+          rm -rf extracted
+
+      - name: Verify project files
+        run: |
+          test -f package.json
+          test -f capacitor.config.ts
+          test -f www/index.html
+          echo "Project files verified successfully"
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -56,7 +92,9 @@ jobs:
         run: ./gradlew assembleDebug --no-daemon
 
       - name: Verify APK
-        run: test -s android/app/build/outputs/apk/debug/app-debug.apk
+        run: |
+          test -s android/app/build/outputs/apk/debug/app-debug.apk
+          echo "APK built successfully"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
